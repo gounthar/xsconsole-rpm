@@ -5,7 +5,7 @@
 Summary: XCP-ng Host Configuration Console
 Name: xsconsole
 Version: 11.1.4
-Release: %{?xsrel}.2%{?dist}
+Release: %{?xsrel}.3%{?dist}
 License: GPL2
 Group: Administration/System
 Source0: xsconsole-11.1.4.tar.gz
@@ -87,6 +87,11 @@ Console tool for configuring a XCP-ng installation.
 %{_unitdir}/xsconsole.service
 
 %changelog
+* Tue Dec 29 2026 Bruno Verachten <gounthar@gmail.com> - 11.1.4-1.3
+- After a change of size, don't ask the questions of the start again
+- Also build the screen again if the old size came back in the meantime, and
+  when the terminal shrinks while the console sleeps
+
 * Tue Dec 29 2026 Bruno Verachten <gounthar@gmail.com> - 11.1.4-1.2
 - Without SMBIOS, take the names of the system and of the SoC from the
   device tree, and leave out the socket counts

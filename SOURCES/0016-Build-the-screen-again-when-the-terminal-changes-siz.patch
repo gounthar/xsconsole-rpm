@@ -1,4 +1,4 @@
-From 42390e4d3cea19d08f1ac133837a945af0803c81 Mon Sep 17 00:00:00 2001
+From a7348eff17eda071f236e5371913f728552635c5 Mon Sep 17 00:00:00 2001
 From: Bruno Verachten <gounthar@gmail.com>
 Date: Tue, 29 Dec 2026 11:44:40 +0100
 Subject: [PATCH] Build the screen again when the terminal changes size
@@ -10,13 +10,15 @@ across the whole screen with the menu in the top left corner.
 
 Leave the main loop when the size changes, and set up the screen again. Do
 this only when no dialogue is open: the dialogue would be lost, and with it
-what it does at the end, for example making a new SR the default one.
+what it does at the end, for example making a new SR the default one. The
+questions of the start, like the one about a needed reboot, are not asked
+again.
 
 Signed-off-by: Bruno Verachten <gounthar@gmail.com>
 ---
  XSConsoleCurses.py |  4 ++++
- XSConsoleTerm.py   | 22 +++++++++++++++++++++-
- 2 files changed, 25 insertions(+), 1 deletion(-)
+ XSConsoleTerm.py   | 37 +++++++++++++++++++++++++++++++++++--
+ 2 files changed, 39 insertions(+), 2 deletions(-)
 
 diff --git a/XSConsoleCurses.py b/XSConsoleCurses.py
 index 74885e4..fe408f3 100644
@@ -34,19 +36,41 @@ index 74885e4..fe408f3 100644
          CursesPane.__init__(self, 0, 0, xSize, ySize, 0, 0)
          curses.noecho()
 diff --git a/XSConsoleTerm.py b/XSConsoleTerm.py
-index 2417b09..962bacc 100644
+index 2417b09..e56b30e 100644
 --- a/XSConsoleTerm.py
 +++ b/XSConsoleTerm.py
-@@ -99,6 +99,8 @@ class App:
+@@ -87,6 +87,7 @@ class App:
+         if State.Inst().Keymap() is not None:
+             Data.Inst().KeymapSet(State.Inst().Keymap())
+ 
++        self.rebuildScreen = False
+         while not doQuit:
+             try:
+                 try:
+@@ -99,7 +100,12 @@ class App:
  
                      os.environ["ESCDELAY"] = "50" # Speed up processing of the escape key
  
++                    resizing = self.rebuildScreen
 +                    self.rebuildScreen = False
++                    self.windowsResized = False
 +                    self.terminalSize = self.TerminalSize()
                      self.cursesScreen = CursesScreen()
++                    self.cursesSize = self.cursesScreen.win.getmaxyx()
                      self.renderer = Renderer()
                      self.layout = Layout.NewInst()
-@@ -124,7 +126,9 @@ class App:
+                     self.layout.ParentSet(self.cursesScreen)
+@@ -114,7 +120,8 @@ class App:
+                         Data.Inst().StartXAPI()
+                         Data.Inst().Update()
+ 
+-                    Importer.CallReadyHandlers()
++                    if not resizing: # Don't ask the questions of the start again
++                        Importer.CallReadyHandlers()
+ 
+                     self.layout.Clear()
+                     if not '--dryrun' in sys.argv:
+@@ -124,7 +131,9 @@ class App:
                      if self.cursesScreen is not None:
                          self.cursesScreen.Exit()
  
@@ -57,7 +81,15 @@ index 2417b09..962bacc 100644
                      doQuit = True
                  else:
                      os.system('/usr/bin/reset') # Reset terminal
-@@ -159,6 +163,16 @@ class App:
+@@ -147,6 +156,7 @@ class App:
+ 
+             except KeyboardInterrupt as e: # Catch Ctrl-C
+                 XSLog('Resetting due to Ctrl-C')
++                self.rebuildScreen = False
+                 Data.Reset()
+                 sys.stderr.write("\033[H\033[J"+Lang("Resetting...")) # Clear screen and print banner
+                 try:
+@@ -159,6 +169,18 @@ class App:
                  doQuit = True
                  raise
  
@@ -69,12 +101,14 @@ index 2417b09..962bacc 100644
 +
 +    def SizeHasChanged(self):
 +        # An open dialogue would be lost, with the work it waits for: leave the screen as it is until it closes
-+        return self.layout.TopDialogue() is self.layout.dialogues[0] and self.TerminalSize() != self.terminalSize
++        if self.layout.TopDialogue() is not self.layout.dialogues[0]:
++            return False
++        return self.windowsResized or self.TerminalSize() != self.terminalSize
 +
      def NeedsRefresh(self):
          self.needsRefresh = True
  
-@@ -198,6 +212,10 @@ class App:
+@@ -198,6 +220,10 @@ class App:
  
          self.layout.DoUpdate()
          while not doQuit:
@@ -85,12 +119,27 @@ index 2417b09..962bacc 100644
              self.needsRefresh = False
              gotTestCommand = RemoteTest.Inst().Poll()
              secondsNow = getTimeStamp()
-@@ -231,6 +249,8 @@ class App:
-             if gotKey == 'KEY_RESIZE':
-                 XSLog('Activity on another console')
-                 resized = True
-+                if self.SizeHasChanged():
-+                    continue # Don't draw the old layout in the new size
-             elif resized and gotKey is not None:
+@@ -221,6 +247,10 @@ class App:
+             except Exception as e:
+                 gotKey = None # Catch timeout
+ 
++            if self.cursesScreen.win.getmaxyx() != self.cursesSize:
++                # curses has cut or stretched the windows, and they stay so even if the old size comes back
++                self.windowsResized = True
++
+             if gotKey == "\011": gotKey = "KEY_TAB"
+             if gotKey == "\012": gotKey = "KEY_ENTER"
+             if gotKey == "\033": gotKey = "KEY_ESCAPE"
+@@ -235,6 +265,9 @@ class App:
                  if os.path.isfile("/bin/setfont"): os.system("/bin/setfont") # Restore the default font
                  resized = False
+ 
++            if gotKey in (None, 'KEY_RESIZE') and self.SizeHasChanged():
++                continue # Don't draw the old layout in the new size
++
+             # Screen out non-ASCII and unusual characters
+             for char in FirstValue(gotKey, ''):
+                 if char >="\177": # Characters 128 and greater
+-- 
+2.47.3
+
