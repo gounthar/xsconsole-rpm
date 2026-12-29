@@ -1,0 +1,96 @@
+From 42390e4d3cea19d08f1ac133837a945af0803c81 Mon Sep 17 00:00:00 2001
+From: Bruno Verachten <gounthar@gmail.com>
+Date: Tue, 29 Dec 2026 11:44:40 +0100
+Subject: [PATCH] Build the screen again when the terminal changes size
+
+The console starts before a screen is connected, on a terminal of 80x25
+characters. When the screen appears, the terminal grows, for example to
+240x67. curses widens the windows that touch the old edge, so the frame goes
+across the whole screen with the menu in the top left corner.
+
+Leave the main loop when the size changes, and set up the screen again. Do
+this only when no dialogue is open: the dialogue would be lost, and with it
+what it does at the end, for example making a new SR the default one.
+
+Signed-off-by: Bruno Verachten <gounthar@gmail.com>
+---
+ XSConsoleCurses.py |  4 ++++
+ XSConsoleTerm.py   | 22 +++++++++++++++++++++-
+ 2 files changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/XSConsoleCurses.py b/XSConsoleCurses.py
+index 74885e4..fe408f3 100644
+--- a/XSConsoleCurses.py
++++ b/XSConsoleCurses.py
+@@ -356,6 +356,10 @@ class CursesScreen(CursesPane):
+         # self.win.addstr(Terminal.charset_encoding)
+         # self.win.refresh()
+ 
++        # Nothing of an earlier screen may stay, for example after a change of size
++        self.win.clear()
++        self.win.refresh()
++
+         (ySize, xSize) = self.win.getmaxyx()
+         CursesPane.__init__(self, 0, 0, xSize, ySize, 0, 0)
+         curses.noecho()
+diff --git a/XSConsoleTerm.py b/XSConsoleTerm.py
+index 2417b09..962bacc 100644
+--- a/XSConsoleTerm.py
++++ b/XSConsoleTerm.py
+@@ -99,6 +99,8 @@ class App:
+ 
+                     os.environ["ESCDELAY"] = "50" # Speed up processing of the escape key
+ 
++                    self.rebuildScreen = False
++                    self.terminalSize = self.TerminalSize()
+                     self.cursesScreen = CursesScreen()
+                     self.renderer = Renderer()
+                     self.layout = Layout.NewInst()
+@@ -124,7 +126,9 @@ class App:
+                     if self.cursesScreen is not None:
+                         self.cursesScreen.Exit()
+ 
+-                if self.layout.ExitCommand() is None:
++                if self.rebuildScreen:
++                    pass # Build the screen again in the new size
++                elif self.layout.ExitCommand() is None:
+                     doQuit = True
+                 else:
+                     os.system('/usr/bin/reset') # Reset terminal
+@@ -159,6 +163,16 @@ class App:
+                 doQuit = True
+                 raise
+ 
++    def TerminalSize(self):
++        try:
++            return tuple(os.get_terminal_size(sys.__stdout__.fileno()))
++        except (AttributeError, OSError, ValueError):
++            return None
++
++    def SizeHasChanged(self):
++        # An open dialogue would be lost, with the work it waits for: leave the screen as it is until it closes
++        return self.layout.TopDialogue() is self.layout.dialogues[0] and self.TerminalSize() != self.terminalSize
++
+     def NeedsRefresh(self):
+         self.needsRefresh = True
+ 
+@@ -198,6 +212,10 @@ class App:
+ 
+         self.layout.DoUpdate()
+         while not doQuit:
++            if self.SizeHasChanged():
++                XSLog('The size of the terminal has changed')
++                self.rebuildScreen = True
++                return
+             self.needsRefresh = False
+             gotTestCommand = RemoteTest.Inst().Poll()
+             secondsNow = getTimeStamp()
+@@ -231,6 +249,8 @@ class App:
+             if gotKey == 'KEY_RESIZE':
+                 XSLog('Activity on another console')
+                 resized = True
++                if self.SizeHasChanged():
++                    continue # Don't draw the old layout in the new size
+             elif resized and gotKey is not None:
+                 if os.path.isfile("/bin/setfont"): os.system("/bin/setfont") # Restore the default font
+                 resized = False

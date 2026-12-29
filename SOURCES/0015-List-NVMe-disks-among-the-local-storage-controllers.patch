@@ -1,0 +1,32 @@
+From ee86f91596c3b402f5cecefcbe1f17b4e2bf9292 Mon Sep 17 00:00:00 2001
+From: Bruno Verachten <gounthar@gmail.com>
+Date: Tue, 29 Dec 2026 11:44:40 +0100
+Subject: [PATCH] List NVMe disks among the local storage controllers
+
+lspci calls their class "Non-Volatile memory controller", which none of the
+keywords matches. The list is empty on a host that has only NVMe disks.
+
+Many of them have no name for their subsystem, only "Device a801". Show the
+name of the device then, as for "Unknown device".
+
+Signed-off-by: Bruno Verachten <gounthar@gmail.com>
+---
+ XSConsoleData.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/XSConsoleData.py b/XSConsoleData.py
+index 061f284..5a4acc9 100644
+--- a/XSConsoleData.py
++++ b/XSConsoleData.py
+@@ -761,9 +761,9 @@ class Data:
+             'storage_controllers' : []
+         }
+         # Spot storage controllers by looking for keywords or the phrase 'storage controller' in the lspci output
+-        classExp = re.compile(r'[Ss]torage|IDE|PATA|SATA|SCSI|SAS|RAID|[Ff]iber [Cc]hannel|[Ff]ibre [Cc]hannel')
++        classExp = re.compile(r'[Ss]torage|Non-Volatile memory|IDE|PATA|SATA|SCSI|SAS|RAID|[Ff]iber [Cc]hannel|[Ff]ibre [Cc]hannel')
+         nameExp = re.compile(r'IDE|PATA|SATA|SCSI|SAS|RAID|[Ff]iber [Cc]hannel|[Ff]ibre [Cc]hannel')
+-        unknownExp = re.compile(r'[Uu]nknown [Dd]evice')
++        unknownExp = re.compile(r'[Uu]nknown [Dd]evice|^Device [0-9a-f]{4}$')
+         regExp = re.compile(
+             r'[^"]*' + # Bus position, etc.
+             r'"([^"]*)"[^"]+' + # Class

@@ -1,0 +1,69 @@
+From c8a50c9e276f1b8ada52fb24e20faccff4cbad83 Mon Sep 17 00:00:00 2001
+From: Bruno Verachten <gounthar@gmail.com>
+Date: Tue, 29 Dec 2026 11:44:39 +0100
+Subject: [PATCH] Take the system's name from the device tree without SMBIOS
+
+Boards that boot with a device tree often have no SMBIOS tables. dmidecode
+finds nothing there, and the status screen shows "<Unknown>" for the
+manufacturer and the model.
+
+The device tree has both, as "model" and "compatible". Read them when
+dmidecode gave no product name.
+
+Signed-off-by: Bruno Verachten <gounthar@gmail.com>
+---
+ XSConsoleData.py | 34 ++++++++++++++++++++++++++++++++++
+ 1 file changed, 34 insertions(+)
+
+diff --git a/XSConsoleData.py b/XSConsoleData.py
+index 9a484c8..9e6de26 100644
+--- a/XSConsoleData.py
++++ b/XSConsoleData.py
+@@ -124,6 +124,9 @@ class Data:
+         if status == 0:
+             self.ScanDmiDecode(output.split("\n"))
+ 
++        if 'system_product_name' not in self.data.get('dmi', {}):
++            self.ScanDeviceTree()
++
+         (status, output) = getstatusoutput("/sbin/lspci -m")
+         if status != 0:
+             (status, output) = getstatusoutput("/usr/bin/lspci -m")
+@@ -705,6 +708,37 @@ class Data:
+                         self.data['dmi']['memory_size'] += int(size.group(1)) * 1024
+                         self.data['dmi']['memory_modules'] += 1
+ 
++    def ScanDeviceTree(self, inPath = '/proc/device-tree'):
++        # Boards without SMBIOS tables describe themselves in the device tree
++        def ReadStrings(inName):
++            try:
++                with open(os.path.join(inPath, inName), 'rb') as propFile:
++                    return [ s for s in propFile.read().decode('utf-8', 'replace').split('\0') if s != '' ]
++            except (IOError, OSError):
++                return []
++
++        model = ReadStrings('model')
++        compatible = ReadStrings('compatible') # Most specific first: board, ..., SoC
++        if len(model) == 0:
++            return
++
++        dmi = self.data.setdefault('dmi', {})
++        dmi['system_product_name'] = model[0]
++        if len(compatible) > 0:
++            # 'vendor,board'. Prefer the vendor's own spelling, if the model starts with it
++            vendor = compatible[0].split(',')[0]
++            words = model[0].split(None, 1)
++            if len(words) == 2 and words[0].lower() == vendor.lower():
++                dmi['system_manufacturer'] = words[0]
++                dmi['system_product_name'] = words[1]
++            else:
++                dmi['system_manufacturer'] = vendor
++        if len(compatible) > 1: # A single entry is the board itself
++            (socVendor, _, soc) = compatible[-1].partition(',')
++            if socVendor == vendor:
++                socVendor = dmi['system_manufacturer']
++            dmi['soc_name'] = (socVendor + ' ' + soc.upper()).strip()
++
+     def Match(self, inLine, inRegExp, inKey):
+         match = re.match(inRegExp, inLine)
+         if match:

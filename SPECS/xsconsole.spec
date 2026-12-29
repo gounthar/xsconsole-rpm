@@ -5,7 +5,7 @@
 Summary: XCP-ng Host Configuration Console
 Name: xsconsole
 Version: 11.1.4
-Release: %{?xsrel}.1%{?dist}
+Release: %{?xsrel}.2%{?dist}
 License: GPL2
 Group: Administration/System
 Source0: xsconsole-11.1.4.tar.gz
@@ -46,6 +46,11 @@ Patch1009: 0010-XSFeatureNetworkReset-allow-the-user-to-perform-an-e.patch
 Patch1010: 0011-XSFeatureInterface-Reset-old-management-interface-co.patch
 # https://github.com/xapi-project/xsconsole/pull/90
 Patch1011: 0012-Retry-the-xapi-connection-instead-of-latching-it-bro.patch
+# Hosts without SMBIOS (device tree), NVMe disks, terminals that change size
+Patch1012: 0013-Take-the-system-s-name-from-the-device-tree-without-.patch
+Patch1013: 0014-Show-a-useful-processor-screen-without-SMBIOS.patch
+Patch1014: 0015-List-NVMe-disks-among-the-local-storage-controllers.patch
+Patch1015: 0016-Build-the-screen-again-when-the-terminal-changes-siz.patch
 
 %description
 Console tool for configuring a XCP-ng installation.
@@ -82,6 +87,12 @@ Console tool for configuring a XCP-ng installation.
 %{_unitdir}/xsconsole.service
 
 %changelog
+* Tue Dec 29 2026 Bruno Verachten <gounthar@gmail.com> - 11.1.4-1.2
+- Without SMBIOS, take the names of the system and of the SoC from the
+  device tree, and leave out the socket counts
+- List NVMe disks among the local storage controllers
+- Build the screen again when the terminal changes size
+
 * Thu Nov 05 2026 Yann Dirson <yann.dirson@vates.tech> - 11.1.4-1.1
 - Sync with XS9's 11.1.4-1
 - Refreshed all patches from git-format-patch, new filenames
