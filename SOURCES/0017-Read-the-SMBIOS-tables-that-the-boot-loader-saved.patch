@@ -1,4 +1,4 @@
-From 52fed1f09318ccef9d3451c34537d20d2d01c4f8 Mon Sep 17 00:00:00 2001
+From c372d82d2f95bdfeb63d10f2dce595464c412167 Mon Sep 17 00:00:00 2001
 From: Bruno Verachten <gounthar@gmail.com>
 Date: Fri, 1 Jan 2027 12:51:09 +0100
 Subject: [PATCH] Read the SMBIOS tables that the boot loader saved
@@ -14,11 +14,11 @@ only when SMBIOS gave none.
 
 Signed-off-by: Bruno Verachten <gounthar@gmail.com>
 ---
- XSConsoleData.py | 25 ++++++++++++++++---------
- 1 file changed, 16 insertions(+), 9 deletions(-)
+ XSConsoleData.py | 32 +++++++++++++++++++++++---------
+ 1 file changed, 23 insertions(+), 9 deletions(-)
 
 diff --git a/XSConsoleData.py b/XSConsoleData.py
-index 5a4acc9..6c425a1 100644
+index 5a4acc9..a3fb506 100644
 --- a/XSConsoleData.py
 +++ b/XSConsoleData.py
 @@ -57,6 +57,8 @@ class DataMethod:
@@ -52,17 +52,18 @@ index 5a4acc9..6c425a1 100644
  
          (status, output) = getstatusoutput("/sbin/lspci -m")
          if status != 0:
-@@ -711,7 +715,8 @@ class Data:
+@@ -711,7 +715,9 @@ class Data:
                          self.data['dmi']['memory_modules'] += 1
  
      def ScanDeviceTree(self, inPath = '/proc/device-tree'):
 -        # Boards without SMBIOS tables describe themselves in the device tree
 +        # Boards without SMBIOS tables describe themselves in the device tree.
-+        # SMBIOS names win, but don't say which system on chip it is.
++        # SMBIOS names win, unless the firmware left them empty or wrote a
++        # placeholder, but they don't say which system on chip it is.
          def ReadStrings(inName):
              try:
                  with open(os.path.join(inPath, inName), 'rb') as propFile:
-@@ -725,21 +730,23 @@ class Data:
+@@ -725,21 +731,29 @@ class Data:
              return
  
          dmi = self.data.setdefault('dmi', {})
@@ -86,8 +87,17 @@ index 5a4acc9..6c425a1 100644
 -                socVendor = dmi['system_manufacturer']
 +                socVendor = names['system_manufacturer']
              dmi['soc_name'] = (socVendor + ' ' + soc.upper()).strip()
-+        if 'system_product_name' not in dmi:
-+            dmi.update(names)
++        placeholders = ('', 'not specified', 'unknown', 'unknown product', 'product',
++                        'default string', 'system product name', 'system manufacturer')
++        for key in ('system_manufacturer', 'system_product_name', 'system_serial_number'):
++            value = dmi.get(key, '').strip().lower()
++            if value in placeholders or value.startswith('to be filled by o'):
++                dmi.pop(key, None)
++                if key in names:
++                    dmi[key] = names[key]
  
      def Match(self, inLine, inRegExp, inKey):
          match = re.match(inRegExp, inLine)
+-- 
+2.47.3
+
