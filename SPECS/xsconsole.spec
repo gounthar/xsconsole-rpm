@@ -5,7 +5,7 @@
 Summary: XCP-ng Host Configuration Console
 Name: xsconsole
 Version: 11.1.4
-Release: %{?xsrel}.3%{?dist}
+Release: %{?xsrel}.4%{?dist}
 License: GPL2
 Group: Administration/System
 Source0: xsconsole-11.1.4.tar.gz
@@ -51,6 +51,8 @@ Patch1012: 0013-Take-the-system-s-name-from-the-device-tree-without-.patch
 Patch1013: 0014-Show-a-useful-processor-screen-without-SMBIOS.patch
 Patch1014: 0015-List-NVMe-disks-among-the-local-storage-controllers.patch
 Patch1015: 0016-Build-the-screen-again-when-the-terminal-changes-siz.patch
+# riscv64: SMBIOS tables saved by the dom0 package
+Patch1016: 0017-Read-the-SMBIOS-tables-that-the-boot-loader-saved.patch
 
 %description
 Console tool for configuring a XCP-ng installation.
@@ -87,6 +89,10 @@ Console tool for configuring a XCP-ng installation.
 %{_unitdir}/xsconsole.service
 
 %changelog
+* Fri Jan 01 2027 Bruno Verachten <gounthar@gmail.com> - 11.1.4-1.4
+- riscv64: show the BIOS and the system's name from the firmware's tables, which
+  the boot loader hands over
+
 * Tue Dec 29 2026 Bruno Verachten <gounthar@gmail.com> - 11.1.4-1.3
 - After a change of size, don't ask the questions of the start again
 - Also build the screen again if the old size came back in the meantime, and
