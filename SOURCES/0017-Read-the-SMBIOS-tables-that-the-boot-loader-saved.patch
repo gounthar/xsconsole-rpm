@@ -1,0 +1,103 @@
+From c372d82d2f95bdfeb63d10f2dce595464c412167 Mon Sep 17 00:00:00 2001
+From: Bruno Verachten <gounthar@gmail.com>
+Date: Fri, 1 Jan 2027 12:51:09 +0100
+Subject: [PATCH] Read the SMBIOS tables that the boot loader saved
+
+On riscv64, Xen starts dom0 without the firmware's tables. The boot loader
+and a service of the dom0 package leave them in /run/smbios.bin, in the
+format of "dmidecode --dump-bin". Read that file when it is there, so that
+the BIOS screen is no longer empty.
+
+Such a host has names from SMBIOS and a device tree. Only the device tree
+says which system on chip it is, so read it in any case, and take its names
+only when SMBIOS gave none.
+
+Signed-off-by: Bruno Verachten <gounthar@gmail.com>
+---
+ XSConsoleData.py | 32 +++++++++++++++++++++++---------
+ 1 file changed, 23 insertions(+), 9 deletions(-)
+
+diff --git a/XSConsoleData.py b/XSConsoleData.py
+index 5a4acc9..a3fb506 100644
+--- a/XSConsoleData.py
++++ b/XSConsoleData.py
+@@ -57,6 +57,8 @@ class DataMethod:
+ 
+ class Data:
+     DISK_TIMEOUT_SECONDS = 60
++    # The firmware's SMBIOS tables where dom0 can't read them itself (riscv64)
++    DMI_FILE = '/run/smbios.bin'
+     instance = None
+ 
+     def __init__(self):
+@@ -116,7 +118,10 @@ class Data:
+         self.ReadTimezones()
+         self.ReadKeymaps()
+ 
+-        (status, output) = getstatusoutput("dmidecode")
++        command = "dmidecode"
++        if os.path.isfile(self.DMI_FILE):
++            command += " --from-dump " + self.DMI_FILE
++        (status, output) = getstatusoutput(command)
+         if status != 0:
+             # Use test dmidecode file if there's no real output
+             (status, output) = getstatusoutput("/bin/cat ./dmidecode.txt")
+@@ -124,8 +129,7 @@ class Data:
+         if status == 0:
+             self.ScanDmiDecode(output.split("\n"))
+ 
+-        if 'system_product_name' not in self.data.get('dmi', {}):
+-            self.ScanDeviceTree()
++        self.ScanDeviceTree()
+ 
+         (status, output) = getstatusoutput("/sbin/lspci -m")
+         if status != 0:
+@@ -711,7 +715,9 @@ class Data:
+                         self.data['dmi']['memory_modules'] += 1
+ 
+     def ScanDeviceTree(self, inPath = '/proc/device-tree'):
+-        # Boards without SMBIOS tables describe themselves in the device tree
++        # Boards without SMBIOS tables describe themselves in the device tree.
++        # SMBIOS names win, unless the firmware left them empty or wrote a
++        # placeholder, but they don't say which system on chip it is.
+         def ReadStrings(inName):
+             try:
+                 with open(os.path.join(inPath, inName), 'rb') as propFile:
+@@ -725,21 +731,29 @@ class Data:
+             return
+ 
+         dmi = self.data.setdefault('dmi', {})
+-        dmi['system_product_name'] = model[0]
++        names = { 'system_product_name' : model[0] }
+         if len(compatible) > 0:
+             # 'vendor,board'. Prefer the vendor's own spelling, if the model starts with it
+             vendor = compatible[0].split(',')[0]
+             words = model[0].split(None, 1)
+             if len(words) == 2 and words[0].lower() == vendor.lower():
+-                dmi['system_manufacturer'] = words[0]
+-                dmi['system_product_name'] = words[1]
++                names['system_manufacturer'] = words[0]
++                names['system_product_name'] = words[1]
+             else:
+-                dmi['system_manufacturer'] = vendor
++                names['system_manufacturer'] = vendor
+         if len(compatible) > 1: # A single entry is the board itself
+             (socVendor, _, soc) = compatible[-1].partition(',')
+             if socVendor == vendor:
+-                socVendor = dmi['system_manufacturer']
++                socVendor = names['system_manufacturer']
+             dmi['soc_name'] = (socVendor + ' ' + soc.upper()).strip()
++        placeholders = ('', 'not specified', 'unknown', 'unknown product', 'product',
++                        'default string', 'system product name', 'system manufacturer')
++        for key in ('system_manufacturer', 'system_product_name', 'system_serial_number'):
++            value = dmi.get(key, '').strip().lower()
++            if value in placeholders or value.startswith('to be filled by o'):
++                dmi.pop(key, None)
++                if key in names:
++                    dmi[key] = names[key]
+ 
+     def Match(self, inLine, inRegExp, inKey):
+         match = re.match(inRegExp, inLine)
+-- 
+2.47.3
+
