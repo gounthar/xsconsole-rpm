@@ -1,4 +1,4 @@
-From 63f08c5fb89c2aeb6ec4b8ce6aef6f60e868c01d Mon Sep 17 00:00:00 2001
+From a1998446dbe6bfd251591714c309405cea20427b Mon Sep 17 00:00:00 2001
 From: Bruno Verachten <gounthar@gmail.com>
 Date: Sat, 2 Jan 2027 06:14:57 +0100
 Subject: [PATCH] Save Bug Report: give xen-bugtool the file as its standard
@@ -14,14 +14,14 @@ dialogue, through standard error.
 
 Signed-off-by: Bruno Verachten <gounthar@gmail.com>
 ---
- plugins-base/XSFeatureSaveBugReport.py | 18 +++++++++++-------
- 1 file changed, 11 insertions(+), 7 deletions(-)
+ plugins-base/XSFeatureSaveBugReport.py | 20 +++++++++++++-------
+ 1 file changed, 13 insertions(+), 7 deletions(-)
 
 diff --git a/plugins-base/XSFeatureSaveBugReport.py b/plugins-base/XSFeatureSaveBugReport.py
-index 06a7c4c..a40cf7b 100644
+index 06a7c4c..87f28aa 100644
 --- a/plugins-base/XSFeatureSaveBugReport.py
 +++ b/plugins-base/XSFeatureSaveBugReport.py
-@@ -47,14 +47,18 @@ class SaveBugReportDialogue(FileDialogue):
+@@ -47,14 +47,20 @@ class SaveBugReportDialogue(FileDialogue):
                  filename = self.vdiMount.MountedPath(self.filename)
                  FileUtils.AssertSafePath(filename)
  
@@ -39,11 +39,13 @@ index 06a7c4c..a40cf7b 100644
 +                    process = subprocess.Popen(
 +                        ['/usr/sbin/xen-bugtool', '--yestoall', '--silent', '--output=tar', '--outfd=1'],
 +                        stdout = reportFile, stderr = subprocess.PIPE,
-+                        env = dict(os.environ, USER = 'root'), universal_newlines = True)
++                        env = dict(os.environ, USER = 'root'), universal_newlines = True,
++                        errors = 'replace')
 +                    _, errors = process.communicate()
 +
 +                if process.returncode != 0:
-+                    raise Exception(errors)
++                    raise Exception(errors.strip() or
++                        'xen-bugtool failed with status ' + str(process.returncode))
  
                  Layout.Inst().PopDialogue()
                  Layout.Inst().PushDialogue(InfoDialogue(

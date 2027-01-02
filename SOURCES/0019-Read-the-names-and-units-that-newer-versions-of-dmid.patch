@@ -1,4 +1,4 @@
-From 1eb0e9679a2bd7e94032267118871e3cdee0e00b Mon Sep 17 00:00:00 2001
+From b32555a4fdb03defcc9d8c613365003337b1f154 Mon Sep 17 00:00:00 2001
 From: Bruno Verachten <gounthar@gmail.com>
 Date: Sat, 2 Jan 2027 06:15:14 +0100
 Subject: [PATCH] Read the names and units that newer versions of dmidecode

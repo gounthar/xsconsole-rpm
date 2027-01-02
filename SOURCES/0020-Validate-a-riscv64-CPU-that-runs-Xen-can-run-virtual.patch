@@ -1,4 +1,4 @@
-From 476c76f745f684f9dd34a52f4c3a939031f5aeff Mon Sep 17 00:00:00 2001
+From 55029eb8c07283d3a52e96da400dd0aa96adc381 Mon Sep 17 00:00:00 2001
 From: Bruno Verachten <gounthar@gmail.com>
 Date: Sat, 2 Jan 2027 06:15:14 +0100
 Subject: [PATCH] Validate: a riscv64 CPU that runs Xen can run virtual
