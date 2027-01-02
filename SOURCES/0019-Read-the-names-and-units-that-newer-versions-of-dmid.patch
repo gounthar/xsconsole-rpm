@@ -1,0 +1,122 @@
+From 1eb0e9679a2bd7e94032267118871e3cdee0e00b Mon Sep 17 00:00:00 2001
+From: Bruno Verachten <gounthar@gmail.com>
+Date: Sat, 2 Jan 2027 06:15:14 +0100
+Subject: [PATCH] Read the names and units that newer versions of dmidecode
+ print
+
+EL10's dmidecode calls the BIOS block "Platform Firmware Information" and
+writes sizes as "6 GiB". Only "BIOS Information", MB and GB were known, so
+the BIOS screen said "<Unknown>", the memory in the SMBIOS tables counted
+as 0, and every refresh logged that it doesn't match XAPI's figure.
+
+Accept both forms, and TB too: a 1 TB module was left out of the sum.
+
+Signed-off-by: Bruno Verachten <gounthar@gmail.com>
+---
+ XSConsoleData.py        | 12 ++++----
+ tests/test_dmidecode.py | 63 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 68 insertions(+), 7 deletions(-)
+ create mode 100644 tests/test_dmidecode.py
+
+diff --git a/XSConsoleData.py b/XSConsoleData.py
+index a3fb506..31ef6ef 100644
+--- a/XSConsoleData.py
++++ b/XSConsoleData.py
+@@ -678,7 +678,7 @@ class Data:
+             elif state == 3:
+                 if indent == 0:
+                     elementName = line
+-                    if elementName == 'BIOS Information': state = 4
++                    if elementName in ('BIOS Information', 'Platform Firmware Information'): state = 4 # The second in newer versions of dmidecode
+                     elif elementName == 'System Information': state = 5
+                     elif elementName == 'Chassis Information': state = 6
+                     elif elementName == 'Processor Information': state = 7
+@@ -706,12 +706,10 @@ class Data:
+                     self.data['dmi']['memory_sockets'] += 1
+                 match = self.MultipleMatch(line, r'Size:\s*(.*?)\s*$', 'memory_sizes')
+                 if match:
+-                    size = re.match(r'(\d+)\s+([MGBmgb]+)', match.group(1))
+-                    if size and size.group(2).lower() == 'mb':
+-                        self.data['dmi']['memory_size'] += int(size.group(1))
+-                        self.data['dmi']['memory_modules'] += 1
+-                    elif size and size.group(2).lower() == 'gb':
+-                        self.data['dmi']['memory_size'] += int(size.group(1)) * 1024
++                    size = re.match(r'(\d+)\s+([MGT])i?B', match.group(1), re.IGNORECASE) # Newer versions of dmidecode write 'GiB'
++                    if size:
++                        megabytes = { 'm' : 1, 'g' : 1024, 't' : 1024 * 1024 }[size.group(2).lower()]
++                        self.data['dmi']['memory_size'] += int(size.group(1)) * megabytes
+                         self.data['dmi']['memory_modules'] += 1
+ 
+     def ScanDeviceTree(self, inPath = '/proc/device-tree'):
+diff --git a/tests/test_dmidecode.py b/tests/test_dmidecode.py
+new file mode 100644
+index 0000000..6dc0a16
+--- /dev/null
++++ b/tests/test_dmidecode.py
+@@ -0,0 +1,63 @@
++import unittest
++
++from XSConsoleData import Data
++
++# What "dmidecode" prints, before and after it took over SMBIOS 3.7's names
++TEMPLATE = """# dmidecode 3.6
++Reading SMBIOS/DMI data from file /run/smbios.bin.
++SMBIOS 3.0.0 present.
++
++Handle 0x1100, DMI type 17, 40 bytes
++Memory Device
++\tArray Handle: 0x1000
++\tSize: {size1}
++\tLocator: DIMM 0
++
++Handle 0x1101, DMI type 17, 40 bytes
++Memory Device
++\tArray Handle: 0x1000
++\tSize: {size2}
++\tLocator: DIMM 1
++
++Handle 0x1102, DMI type 17, 40 bytes
++Memory Device
++\tArray Handle: 0x1000
++\tSize: No Module Installed
++\tLocator: DIMM 2
++
++Handle 0x0000, DMI type 0, 26 bytes
++{bios}
++\tVendor: Some Vendor
++\tVersion: 1.2
++\tROM Size: 64 KiB
++
++Handle 0xFEFF, DMI type 127, 4 bytes
++End Of Table
++"""
++
++
++class TestScanDmiDecode(unittest.TestCase):
++
++    def scan(self, **values):
++        data = Data.__new__(Data) # Without the constructor, which asks XAPI
++        data.data = {}
++        data.ScanDmiDecode(TEMPLATE.format(**values).split("\n"))
++        return data.data['dmi']
++
++    def check(self, dmi):
++        self.assertEqual(dmi['bios_vendor'], 'Some Vendor')
++        self.assertEqual(dmi['bios_version'], '1.2')
++        self.assertEqual(dmi['memory_size'], 6 * 1024 + 512)
++        self.assertEqual(dmi['memory_modules'], 2)
++        self.assertEqual(dmi['memory_sockets'], 3)
++
++    def test_old_names(self):
++        self.check(self.scan(bios='BIOS Information', size1='6 GB', size2='512 MB'))
++
++    def test_new_names(self):
++        self.check(self.scan(bios='Platform Firmware Information', size1='6 GiB', size2='512 MiB'))
++
++    def test_terabyte(self):
++        dmi = self.scan(bios='BIOS Information', size1='1 TB', size2='No Module Installed')
++        self.assertEqual(dmi['memory_size'], 1024 * 1024)
++        self.assertEqual(dmi['memory_modules'], 1)
+-- 
+2.47.3
+

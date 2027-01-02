@@ -1,0 +1,34 @@
+From 476c76f745f684f9dd34a52f4c3a939031f5aeff Mon Sep 17 00:00:00 2001
+From: Bruno Verachten <gounthar@gmail.com>
+Date: Sat, 2 Jan 2027 06:15:14 +0100
+Subject: [PATCH] Validate: a riscv64 CPU that runs Xen can run virtual
+ machines
+
+The check looks for an "hvm" capability. Xen for riscv64 reports only
+"xen-3.0-riscv64", so the console said "VT enabled on CPU: Not Present on
+CPU" on a host with running VMs. Xen for riscv64 can't start without the H
+(hypervisor) extension, so its own capability is enough.
+
+Signed-off-by: Bruno Verachten <gounthar@gmail.com>
+---
+ plugins-base/XSFeatureValidate.py | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/plugins-base/XSFeatureValidate.py b/plugins-base/XSFeatureValidate.py
+index e6fdc36..49f7183 100644
+--- a/plugins-base/XSFeatureValidate.py
++++ b/plugins-base/XSFeatureValidate.py
+@@ -31,7 +31,9 @@ class ValidateDialogue(Dialogue):
+ 
+         self.vtResult = Lang("Not Present on CPU")
+         for capability in data.host.capabilities([]):
+-            if re.match(r'hvm', capability):
++            # Xen for riscv64 lists no hvm capability, but it only starts on a
++            # CPU with the H (hypervisor) extension
++            if re.match(r'hvm|xen-[\d.]+-riscv64', capability):
+                 self.vtResult = Lang("OK")
+ 
+         # If there is an SR that allows vdi_create, signal SR OK
+-- 
+2.47.3
+
