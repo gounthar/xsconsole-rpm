@@ -5,7 +5,7 @@
 Summary: XCP-ng Host Configuration Console
 Name: xsconsole
 Version: 11.1.4
-Release: %{?xsrel}.4%{?dist}
+Release: %{?xsrel}.5%{?dist}
 License: GPL2
 Group: Administration/System
 Source0: xsconsole-11.1.4.tar.gz
@@ -53,6 +53,10 @@ Patch1014: 0015-List-NVMe-disks-among-the-local-storage-controllers.patch
 Patch1015: 0016-Build-the-screen-again-when-the-terminal-changes-siz.patch
 # riscv64: SMBIOS tables saved by the dom0 package
 Patch1016: 0017-Read-the-SMBIOS-tables-that-the-boot-loader-saved.patch
+# Found by trying every action of the menu. The first two are not about riscv64
+Patch1017: 0018-Save-Bug-Report-give-xen-bugtool-the-file-as-its-sta.patch
+Patch1018: 0019-Read-the-names-and-units-that-newer-versions-of-dmid.patch
+Patch1019: 0020-Validate-a-riscv64-CPU-that-runs-Xen-can-run-virtual.patch
 
 %description
 Console tool for configuring a XCP-ng installation.
@@ -89,6 +93,13 @@ Console tool for configuring a XCP-ng installation.
 %{_unitdir}/xsconsole.service
 
 %changelog
+* Sat Jan 02 2027 Bruno Verachten <gounthar@gmail.com> - 11.1.4-1.5
+- Save Bug Report works again: it left an empty file on the USB stick
+- Read what EL10's dmidecode prints: the BIOS screen was empty, and the memory
+  in the SMBIOS tables counted as 0
+- riscv64: "Validate Server Configuration" no longer says that the CPU can't run
+  virtual machines
+
 * Fri Jan 01 2027 Bruno Verachten <gounthar@gmail.com> - 11.1.4-1.4
 - riscv64: show the BIOS and the system's name from the firmware's tables, which
   the boot loader hands over

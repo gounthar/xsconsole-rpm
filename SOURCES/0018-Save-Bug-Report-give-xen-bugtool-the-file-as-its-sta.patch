@@ -1,0 +1,54 @@
+From a1998446dbe6bfd251591714c309405cea20427b Mon Sep 17 00:00:00 2001
+From: Bruno Verachten <gounthar@gmail.com>
+Date: Sat, 2 Jan 2027 06:14:57 +0100
+Subject: [PATCH] Save Bug Report: give xen-bugtool the file as its standard
+ output
+
+The dialogue opened the file and passed its number with --outfd. Since
+Python 3.4 a child process doesn't inherit open files, so xen-bugtool
+stopped with "Invalid output file descriptor: 5" and left an empty file on
+the USB stick.
+
+Make the file the child's standard output. Errors still reach the
+dialogue, through standard error.
+
+Signed-off-by: Bruno Verachten <gounthar@gmail.com>
+---
+ plugins-base/XSFeatureSaveBugReport.py | 20 +++++++++++++-------
+ 1 file changed, 13 insertions(+), 7 deletions(-)
+
+diff --git a/plugins-base/XSFeatureSaveBugReport.py b/plugins-base/XSFeatureSaveBugReport.py
+index 06a7c4c..87f28aa 100644
+--- a/plugins-base/XSFeatureSaveBugReport.py
++++ b/plugins-base/XSFeatureSaveBugReport.py
+@@ -47,14 +47,20 @@ class SaveBugReportDialogue(FileDialogue):
+                 filename = self.vdiMount.MountedPath(self.filename)
+                 FileUtils.AssertSafePath(filename)
+ 
+-                file = open(filename, "w")
++                # The report goes to the child's standard output: with Python 3 a
++                # child process doesn't inherit other open files.
+                 # xen-bugtool requires a value for $USER
+-                command = "( export USER=root && /usr/sbin/xen-bugtool --yestoall --silent --output=tar --outfd="+str(file.fileno()) + ' )'
+-                status, output = getstatusoutput(command)
+-                file.close()
+-
+-                if status != 0:
+-                    raise Exception(output)
++                with open(filename, "wb") as reportFile:
++                    process = subprocess.Popen(
++                        ['/usr/sbin/xen-bugtool', '--yestoall', '--silent', '--output=tar', '--outfd=1'],
++                        stdout = reportFile, stderr = subprocess.PIPE,
++                        env = dict(os.environ, USER = 'root'), universal_newlines = True,
++                        errors = 'replace')
++                    _, errors = process.communicate()
++
++                if process.returncode != 0:
++                    raise Exception(errors.strip() or
++                        'xen-bugtool failed with status ' + str(process.returncode))
+ 
+                 Layout.Inst().PopDialogue()
+                 Layout.Inst().PushDialogue(InfoDialogue(
+-- 
+2.47.3
+
